@@ -7,6 +7,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/soc/PageHeader";
 import { AlertRow } from "@/components/soc/AlertRow";
 import { TrafficSummary } from "@/components/soc/TrafficSummary";
+import { PortManager } from "@/components/soc/PortManager";
 import { ApiErrorState } from "@/components/soc/ApiErrorState";
 import { EmptyState } from "@/components/soc/EmptyState";
 import { Button } from "@/components/ui/button";
@@ -131,6 +132,9 @@ function Traffic() {
               );
             })}
           </div>
+
+          {/* Port Manager */}
+          <PortManager />
 
           <section className="panel p-5">
             <h2 className="mb-4 text-base font-semibold">Detection Log</h2>

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SentinelAI — Blue Team Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0b1220; --panel: #121a2b; --panel2: #17203a; --text: #e6ecf5; --muted: #93a3c0;
+    --accent: #3ea6ff; --ok: #2ecc71; --medium: #f5b942; --high: #ff8a3d; --critical: #ff4d4f;
+    --border: #223258;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: 'Segoe UI', Arial, sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 20px 28px; border-bottom: 1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
+  header h1 { margin:0; font-size: 20px; font-weight: 700; }
+  header h1 span { color: var(--accent); }
+  header p { margin:4px 0 0; color: var(--muted); font-size: 13px; }
+  .layout { display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; padding: 24px 28px; max-width: 1300px; margin: 0 auto; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+  .card h2 { margin: 0 0 4px; font-size: 15px; }
+  .card .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 14px; }
+  .stat-row { display:flex; gap:12px; margin-bottom: 16px; flex-wrap: wrap; }
+  .stat { flex:1; min-width: 90px; background: var(--panel2); border-radius: 10px; padding: 12px; text-align:center; }
+  .stat .num { font-size: 22px; font-weight: 700; }
+  .stat .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .stat.critical .num { color: var(--critical); }
+  .stat.high .num { color: var(--high); }
+  .stat.medium .num { color: var(--medium); }
+  .stat.ok .num { color: var(--ok); }
+  button { background: var(--accent); color: #04121f; border: none; padding: 10px 16px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 13px; }
+  button:hover { opacity: .9; }
+  button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; text-transform: uppercase; font-size: 10.5px; }
+  .badge { padding: 2px 8px; border-radius: 20px; font-size: 10.5px; font-weight: 700; display:inline-block; }
+  .badge.critical { background: rgba(255,77,79,.15); color: var(--critical); }
+  .badge.high { background: rgba(255,138,61,.15); color: var(--high); }
+  .badge.medium { background: rgba(245,185,66,.15); color: var(--medium); }
+  input[type=text] { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel2); color: var(--text); font-size: 13px; margin-bottom: 10px; }
+  .result-box { margin-top: 12px; padding: 14px; border-radius: 10px; border: 1px solid var(--border); display:none; }
+  .result-box.legit { border-color: var(--ok); }
+  .result-box.phish { border-color: var(--critical); }
+  .risk-bar-bg { height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; margin-top: 8px; }
+  .risk-bar-fill { height: 100%; border-radius: 4px; transition: width .4s ease; }
+  .info-box { background: var(--panel2); border-left: 3px solid var(--accent); padding: 12px 14px; border-radius: 6px; font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+  .empty { color: var(--muted); font-size: 13px; padding: 20px 0; text-align: center; }
+  .footer-note { color: var(--muted); font-size: 11.5px; text-align:center; padding: 10px 0 30px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Sentinel<span>AI</span> — Blue Team Dashboard</h1>
+    <p>Network intrusion detection &amp; phishing analysis — live module status</p>
+  </div>
+  <button id="simulateBtn">▶ Run New Simulation</button>
+</header>
+
+<div class="layout">
+
+  <div>
+    <div class="card">
+      <h2>Alert Overview</h2>
+      <div class="sub">Auto-refreshes every 4 seconds from <code>/detect-intrusion</code></div>
+      <div class="stat-row">
+        <div class="stat critical"><div class="num" id="statCritical">0</div><div class="label">Critical</div></div>
+        <div class="stat high"><div class="num" id="statHigh">0</div><div class="label">High</div></div>
+        <div class="stat medium"><div class="num" id="statMedium">0</div><div class="label">Medium</div></div>
+        <div class="stat ok"><div class="num" id="statTotal">0</div><div class="label">Total Alerts</div></div>
+      </div>
+      <canvas id="severityChart" height="90"></canvas>
+    </div>
+
+    <div class="card">
+      <h2>Live Alert Log</h2>
+      <div class="sub">Most recent detections from the rule-based intrusion engine</div>
+      <table>
+        <thead><tr><th>Time</th><th>Source IP</th><th>Type</th><th>Severity</th><th>Message</th></tr></thead>
+        <tbody id="alertTableBody"></tbody>
+      </table>
+      <div class="empty" id="emptyState" style="display:none;">No alerts yet — click "Run New Simulation" above.</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2>Phishing URL Checker</h2>
+      <div class="sub">Tests the ML model trained on 88,647 real URLs (Vrbancic et al. dataset)</div>
+      <input type="text" id="urlInput" placeholder="e.g. http://paypal-verify-login.security-check.com">
+      <button id="checkBtn" style="width:100%;">Check URL</button>
+      <div id="resultBox" class="result-box">
+        <div id="resultVerdict" style="font-weight:700; font-size:14px;"></div>
+        <div id="resultRisk" style="font-size:12.5px; color:var(--muted); margin-top:4px;"></div>
+        <div class="risk-bar-bg"><div class="risk-bar-fill" id="riskBarFill"></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>How This Simulation Works</h2>
+      <div class="info-box">
+        This dashboard demonstrates the Blue Team module's detection logic
+        without needing a real attack or a live network. "Run New Simulation"
+        generates realistic in-memory traffic — 15 normal packets, then a
+        simulated port-scan (one IP probing 10 ports) and a simulated SYN
+        flood (one IP sending 45+ connection attempts) — and the same
+        rule-based engine that would run on real captured traffic evaluates
+        it. The phishing checker runs the actual trained ML model, not a
+        simulation — type any real URL and it's genuinely classified. This
+        exact API (<code>/detect-intrusion</code>, <code>/scan-url</code>)
+        is what the MERN dashboard and JARVIS orchestrator will call in the
+        full SentinelAI platform.
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="footer-note">SentinelAI Blue Team module — standalone demo view — port 5001</div>
+
+<script>
+let chart;
+
+function severityBadge(sev) {
+  return `<span class="badge ${sev}">${sev.toUpperCase()}</span>`;
+}
+
+async function refreshAlerts() {
+  try {
+    const res = await fetch('/detect-intrusion');
+    const data = await res.json();
+    const alerts = data.alerts || [];
+
+    const counts = { critical: 0, high: 0, medium: 0 };
+    alerts.forEach(a => { if (counts[a.severity] !== undefined) counts[a.severity]++; });
+
+    document.getElementById('statCritical').textContent = counts.critical;
+    document.getElementById('statHigh').textContent = counts.high;
+    document.getElementById('statMedium').textContent = counts.medium;
+    document.getElementById('statTotal').textContent = data.alert_count || 0;
+
+    const tbody = document.getElementById('alertTableBody');
+    const emptyState = document.getElementById('emptyState');
+    if (alerts.length === 0) {
+      tbody.innerHTML = '';
+      emptyState.style.display = 'block';
+    } else {
+      emptyState.style.display = 'none';
+      tbody.innerHTML = alerts.slice().reverse().map(a => `
+        <tr>
+          <td>${a.timestamp.split(' ')[1] || a.timestamp}</td>
+          <td>${a.source_ip}</td>
+          <td>${a.type}</td>
+          <td>${severityBadge(a.severity)}</td>
+          <td>${a.message}</td>
+        </tr>
+      `).join('');
+    }
+
+    if (chart) {
+      chart.data.datasets[0].data = [counts.critical, counts.high, counts.medium];
+      chart.update();
+    }
+  } catch (e) {
+    console.error('Could not fetch alerts', e);
+  }
+}
+
+function initChart() {
+  const ctx = document.getElementById('severityChart').getContext('2d');
+  chart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: ['Critical', 'High', 'Medium'],
+      datasets: [{
+        data: [0, 0, 0],
+        backgroundColor: ['#ff4d4f', '#ff8a3d', '#f5b942'],
+        borderRadius: 6,
+      }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#93a3c0' }, grid: { display: false } },
+        y: { ticks: { color: '#93a3c0' }, grid: { color: '#223258' }, beginAtZero: true }
+      }
+    }
+  });
+}
+
+document.getElementById('simulateBtn').addEventListener('click', async () => {
+  const btn = document.getElementById('simulateBtn');
+  btn.textContent = 'Running...';
+  btn.disabled = true;
+  await fetch('/simulate', { method: 'POST' });
+  await refreshAlerts();
+  btn.textContent = '▶ Run New Simulation';
+  btn.disabled = false;
+});
+
+document.getElementById('checkBtn').addEventListener('click', async () => {
+  const url = document.getElementById('urlInput').value.trim();
+  if (!url) return;
+  const res = await fetch('/scan-url', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url })
+  });
+  const data = await res.json();
+  const box = document.getElementById('resultBox');
+  const verdict = document.getElementById('resultVerdict');
+  const riskText = document.getElementById('resultRisk');
+  const fill = document.getElementById('riskBarFill');
+
+  box.style.display = 'block';
+  box.className = 'result-box ' + (data.is_phishing ? 'phish' : 'legit');
+  verdict.textContent = data.is_phishing ? '⚠ Likely Phishing' : '✓ Looks Legitimate';
+  verdict.style.color = data.is_phishing ? '#ff4d4f' : '#2ecc71';
+  riskText.textContent = `Risk score: ${(data.risk_score * 100).toFixed(0)}%`;
+  fill.style.width = (data.risk_score * 100).toFixed(0) + '%';
+  fill.style.background = data.is_phishing ? '#ff4d4f' : '#2ecc71';
+});
+
+initChart();
+refreshAlerts();
+setInterval(refreshAlerts, 4000);
+</script>
+
+</body>
+</html>

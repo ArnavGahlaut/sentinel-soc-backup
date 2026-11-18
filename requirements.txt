@@ -1,0 +1,6 @@
+flask
+flask-cors
+scapy
+scikit-learn
+pandas
+joblib

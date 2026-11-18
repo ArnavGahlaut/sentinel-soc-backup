@@ -7,6 +7,12 @@ import { getApiBaseUrl } from "./apiConfig";
  *   GET  /detect-intrusion -> { status, threat_detected, alert_count, alerts[], severity }
  *   POST /scan-url  {url}  -> { url, is_phishing, risk_score }  | 400 { error }
  *   POST /simulate         -> { status, alert_count }
+ *   GET  /ports            -> { status, ports{}, monitored_count, total_count }
+ *   GET  /ports/:port      -> { status, port, config{} }
+ *   POST /ports/:port/toggle -> { status, port, enabled, message }
+ *   POST /ports/:port/enable -> { status, port, enabled, message }
+ *   POST /ports/:port/disable -> { status, port, enabled, message }
+ *   GET  /ports/stats      -> { status, total, monitored, disabled, by_risk{}, enabled_ports[], disabled_ports[] }
  */
 
 export type Severity = "critical" | "high" | "medium" | "none";
@@ -50,6 +56,47 @@ export interface HealthResponse {
 export interface SimulateResponse {
   status: string;
   alert_count: number;
+}
+
+export interface PortConfig {
+  service: string;
+  risk: "high" | "medium" | "low";
+  description: string;
+  enabled: boolean;
+}
+
+export interface PortsResponse {
+  status: string;
+  ports: Record<string, PortConfig>;
+  monitored_count: number;
+  total_count: number;
+}
+
+export interface PortResponse {
+  status: string;
+  port: string;
+  config: PortConfig;
+}
+
+export interface PortToggleResponse {
+  status: string;
+  port: string;
+  enabled: boolean;
+  message: string;
+}
+
+export interface PortStatsResponse {
+  status: string;
+  total: number;
+  monitored: number;
+  disabled: number;
+  by_risk: {
+    high: number;
+    medium: number;
+    low: number;
+  };
+  enabled_ports: string[];
+  disabled_ports: string[];
 }
 
 export class ApiError extends Error {
@@ -102,4 +149,12 @@ export const api = {
   scanUrl: (url: string) =>
     request<ScanUrlResponse>("/scan-url", { method: "POST", body: JSON.stringify({ url }) }),
   simulate: () => request<SimulateResponse>("/simulate", { method: "POST" }),
+
+  // Port Management APIs
+  getPorts: () => request<PortsResponse>("/ports"),
+  getPort: (port: string) => request<PortResponse>(`/ports/${port}`),
+  togglePort: (port: string) => request<PortToggleResponse>(`/ports/${port}/toggle`, { method: "POST" }),
+  enablePort: (port: string) => request<PortToggleResponse>(`/ports/${port}/enable`, { method: "POST" }),
+  disablePort: (port: string) => request<PortToggleResponse>(`/ports/${port}/disable`, { method: "POST" }),
+  getPortStats: () => request<PortStatsResponse>("/ports/stats"),
 };
